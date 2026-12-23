@@ -187,3 +187,43 @@ def test_base32_address_factory():
     assert mainnet_factory(hex_address) == mainnet_address
     with pytest.raises(InvalidNetworkId):
         testnet_factory.default_network_id = "3123123" # type: ignore
+
+
+def test_decode_rejects_non_zero_version_byte():
+    from cfx_address import base32 as cfx_base32
+
+    prefix, body = testnet_address.split(":")
+    raw = cfx_base32.decode(body[:-8])
+    hex20, orig_checksum = raw[1:21], body[-8:]
+
+    # Non-zero version byte with unchanged checksum must fail (all 255 non-zero bytes)
+    for v in range(1, 256):
+        mutated_payload = cfx_base32.encode(bytes([v]) + hex20)
+        assert not Base32Address.is_valid_base32(f"{prefix}:{mutated_payload}{orig_checksum}")
+
+    # Non-zero version byte even with recomputed matching checksum must also fail
+    bad_payload = cfx_base32.encode(b"\x01" + hex20)
+    recomputed_chk = Base32Address._create_checksum(prefix, bad_payload)
+    with pytest.raises(InvalidBase32Address):
+        Base32Address.decode(f"{prefix}:{bad_payload}{recomputed_chk}")
+
+    # Non-zero trailing padding bits in the 34th payload character must fail
+    # Last char of valid payload is 'e' (index 4 -> 00100); flipping bit 0 -> index 5 ('f')
+    padded_payload = body[:-9] + "f"
+    padded_chk = Base32Address._create_checksum(prefix, padded_payload)
+    with pytest.raises(InvalidBase32Address):
+        Base32Address.decode(f"{prefix}:{padded_payload}{padded_chk}")
+
+
+@pytest.mark.parametrize(
+    "bad_prefix",
+    ["net+5", "net 5", "net-1", "net05", "net5_0", "net0", "net", "net1", "net1029"],
+)
+def test_decode_rejects_malformed_net_prefix(bad_prefix):
+    from cfx_address import base32 as cfx_base32
+
+    payload = cfx_base32.encode(b"\x00" + bytes.fromhex(hex_address[2:]))
+    chk = Base32Address._create_checksum(bad_prefix, payload)
+    with pytest.raises(InvalidBase32Address):
+        Base32Address.decode(f"{bad_prefix}:{payload}{chk}")
+

@@ -1,3 +1,4 @@
+import re
 from typing import (
     Any,
     Optional,
@@ -75,6 +76,7 @@ if TYPE_CHECKING:
     from pydantic_core import CoreSchema
 
 default = object()
+_NET_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 if sys.version_info >= (3, 8):
     from functools import cached_property
@@ -455,6 +457,24 @@ class Base32Address(str, metaclass=Base32AddressMeta):
                     "Address needs to be encode in Base32 format, such as cfx:aaejuaaaaaaaaaaaaaaaaaaaaaaaaaaaajrwuc9jnb. "
                     "Received: {}".format(base32_address))
 
+            payload_with_checksum = splits[-1]
+            if len(payload_with_checksum) != 42:
+                raise InvalidBase32Address(
+                    "Invalid Base32 address: payload and checksum length must be 42 characters"
+                )
+            raw_payload = payload_with_checksum[:-8]
+            raw_checksum = payload_with_checksum[-8:]
+
+            address_buf = base32.decode(raw_payload)
+            if (
+                len(address_buf) != 21
+                or address_buf[0:1] != VERSION_BYTE
+                or base32.encode(address_buf) != raw_payload
+            ):
+                raise InvalidBase32Address(
+                    "Invalid Base32 address: invalid version byte or payload"
+                )
+
             # if exception occurs, outer try-except will handle
             address_parts = cls._decode(base32_address)
 
@@ -485,13 +505,10 @@ class Base32Address(str, metaclass=Base32AddressMeta):
                     raise InvalidBase32Address(f"Invalid address type field: the address type field does not match expected, "
                                             f"expected {TYPE}.{address_type} but receives {address_field}, which is a known address type")
             
-            # check checksum
-            hex_address = address_parts["hex_address"]
-            address_bytes = HexBytes(hex_address)
-            payload = base32.encode(VERSION_BYTE + address_bytes)
-            checksum = cls._create_checksum(splits[0], payload)
-            if checksum != base32_address[-8:]:
-                raise InvalidBase32Address(f"Invalid Base32 address: checksum verification failed")
+            # check checksum directly against the input payload
+            checksum = cls._create_checksum(splits[0], raw_payload)
+            if checksum != raw_checksum:
+                raise InvalidBase32Address("Invalid Base32 address: checksum verification failed")
             return address_parts
         except Exception as e:
             if isinstance(e, InvalidBase32Address):
@@ -643,10 +660,16 @@ class Base32Address(str, metaclass=Base32AddressMeta):
         else:
             if not network_prefix.startswith(COMMON_NET_PREFIX):
                 raise InvalidBase32Address(f"The network prefix {network_prefix} is invalid")
-            try:
-                return int(network_prefix[3:])
-            except:
+            net_id_str = network_prefix[3:]
+            if not _NET_ID_RE.match(net_id_str):
                 raise InvalidBase32Address(f"The network prefix {network_prefix} is invalid")
+            network_id = int(net_id_str)
+            if network_id in (MAINNET_NETWORK_ID, TESTNET_NETWORK_ID):
+                raise InvalidBase32Address(
+                    f"The network prefix {network_prefix} is invalid; "
+                    f"use '{MAINNET_PREFIX}' for {MAINNET_NETWORK_ID} and '{TESTNET_PREFIX}' for {TESTNET_NETWORK_ID}"
+                )
+            return network_id
 
     @classmethod
     def _create_checksum(cls, prefix: NetworkPrefix, payload: str) -> str:
