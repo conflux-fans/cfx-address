@@ -74,14 +74,13 @@ setup(
     long_description_content_type='text/markdown',
     long_description=long_description,
     packages=find_packages(),
-    python_requires='>=3.7',
+    python_requires='>=3.10, <4',
     package_data={'cfx_address': ['py.typed']},
     install_requires=[
         "eth-utils>=1.9.5",
         "hexbytes",
         "cfx-utils>=1.0.2",
         "typing_extensions",
-        "cached_property==1.5.2;python_version<'3.8'",
         "pydantic>=2.0.0,<3"
     ],  # add any additional packages that
     # needs to be installed along with your package. Eg: 'caer'
@@ -90,8 +89,12 @@ setup(
     classifiers=[
         "Development Status :: 3 - Alpha",
         "Intended Audience :: Education",
-        "Programming Language :: Python :: 2",
         "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.14",
         "Operating System :: MacOS :: MacOS X",
         "Operating System :: Microsoft :: Windows",
     ]
