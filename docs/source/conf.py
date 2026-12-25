@@ -23,7 +23,7 @@ author = "Zhang Wenda"
 
 # The full version, including alpha/beta/rc tags
 # modify by bumpversion
-release = "1.2.4"
+release = "1.3.0"
 
 
 # -- General configuration ---------------------------------------------------
